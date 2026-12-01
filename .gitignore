@@ -1,0 +1,48 @@
+
+# Виртуальное окружение
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Файлы сборки
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Переменные окружения и секреты
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# Тестирование
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Логи
+*.log
+
+# Системные файлы Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Системные файлы macOS
+.DS_Store
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Временные файлы
+*.tmp
+*.bak
