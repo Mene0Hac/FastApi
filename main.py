@@ -4,30 +4,32 @@ from routers.stats import router as stats_router
 from routers.tasks import router as tasks_router
 
 STUDENT_NAME = "Isaev Leonid"
-
+API_PREFIX = "/api/v1"
 
 app = FastAPI(
     title="ToDo API — Матрица Эйзенхауэра",
     description=(
-        "Учебное API для создания, хранения, поиска и классификации задач "
-        "по матрице Эйзенхауэра. Входные данные проверяются моделями Pydantic."
+        "Учебное REST API для управления задачами. "
+        "Данные проверяются с помощью Pydantic, статистика вынесена "
+        "в отдельный маршрутизатор."
     ),
-    version="2.0.0",
+    version="3.0.0",
     contact={"name": STUDENT_NAME},
 )
 
-app.include_router(stats_router)
-app.include_router(tasks_router)
+app.include_router(tasks_router, prefix=API_PREFIX)
+app.include_router(stats_router, prefix=API_PREFIX)
 
 
-@app.get("/", summary="Информация об API", tags=["Общая информация"])
+@app.get("/", tags=["Общая информация"], summary="Информация об API")
 async def get_api_info() -> dict:
     return {
-        "message": "Привет, студент!",
+        "message": "ToDo API работает",
         "title": app.title,
         "description": app.description,
         "version": app.version,
         "contact": app.contact,
+        "api_prefix": API_PREFIX,
         "docs_url": app.docs_url,
         "redoc_url": app.redoc_url,
         "openapi_url": app.openapi_url,
@@ -39,7 +41,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8000,
         reload=True,
     )

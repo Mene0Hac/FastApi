@@ -1,18 +1,22 @@
 from fastapi import APIRouter
 
-from routers.tasks import QUADRANTS, STATUSES, tasks_db
+from database import QUADRANTS, STATUSES, tasks_db
 
-router = APIRouter(prefix="/tasks", tags=["Статистика"])
+router = APIRouter(prefix="/stats", tags=["Статистика"])
 
 
-@router.get("/stats", summary="Статистика задач")
+@router.get("", summary="Статистика задач")
 async def get_tasks_stats() -> dict:
     by_quadrant = {
         quadrant: sum(1 for task in tasks_db if task["quadrant"] == quadrant)
         for quadrant in QUADRANTS
     }
     by_status = {
-        task_status: sum(1 for task in tasks_db if task["status"] == task_status)
+        task_status: sum(
+            1
+            for task in tasks_db
+            if ("completed" if task["completed"] else "pending") == task_status
+        )
         for task_status in STATUSES
     }
 
