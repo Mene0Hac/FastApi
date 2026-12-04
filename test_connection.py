@@ -1,6 +1,7 @@
 import asyncio
 import traceback
 import uuid
+from datetime import date, timedelta
 
 from sqlalchemy import inspect, select, text
 
@@ -27,11 +28,20 @@ async def run_checks() -> None:
         print("\nПроверка ORM-схемы и создание отсутствующих таблиц...")
         await init_db()
         async with engine.connect() as connection:
-            table_names = await connection.run_sync(
-                lambda sync_connection: inspect(sync_connection).get_table_names()
+            table_columns = await connection.run_sync(
+                lambda sync_connection: inspect(sync_connection).get_columns("tasks")
             )
-        assert "tasks" in table_names, "Таблица tasks не найдена после init_db()"
-        print(f"[OK] Таблица tasks существует; таблиц в схеме: {len(table_names)}")
+            columns = {column["name"] for column in table_columns}
+        if not table_columns:
+            raise RuntimeError("Таблица tasks не найдена после init_db().")
+        column_info = {column["name"]: column for column in table_columns}
+        if "deadline_at" not in column_info:
+            raise RuntimeError("В таблице tasks нет обязательной колонки deadline_at.")
+        if not column_info["deadline_at"].get("nullable", True):
+            raise RuntimeError("Колонка deadline_at должна допускать NULL.")
+        if "is_urgent" not in columns:
+            raise RuntimeError("В таблице отсутствует колонка is_urgent.")
+        print("[OK] deadline_at допускает NULL; is_urgent хранится в таблице")
 
         print("\nПроверка записи и чтения ORM...")
         session_factory = get_session_factory()
@@ -43,6 +53,7 @@ async def run_checks() -> None:
                     title=probe_title,
                     description="Временная запись test_connection.py",
                     is_important=True,
+                    deadline_at=date.today() + timedelta(days=7),
                     is_urgent=False,
                     quadrant="Q2",
                     completed=False,
@@ -54,16 +65,14 @@ async def run_checks() -> None:
                 print(f"[OK] INSERT: создана временная задача ID={probe_id}")
 
             async with session_factory() as session:
-                stored = await session.scalar(
-                    select(Task).where(Task.id == probe_id)
-                )
+                stored = await session.scalar(select(Task).where(Task.id == probe_id))
                 assert stored is not None and stored.title == probe_title
-                print("[OK] SELECT: запись успешно прочитана из PostgreSQL")
+                assert stored.deadline_at == date.today() + timedelta(days=7)
+                print("[OK] SELECT: запись и deadline_at прочитаны из PostgreSQL")
                 await session.delete(stored)
                 await session.commit()
                 print("[OK] DELETE: временная запись удалена")
         finally:
-            # Дополнительная очистка на случай ошибки между INSERT и DELETE.
             if probe_id is not None:
                 async with session_factory() as session:
                     leftover = await session.get(Task, probe_id)

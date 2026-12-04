@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import os
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -15,8 +14,8 @@ load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 
 class Base(DeclarativeBase):
-    """Общая база для ORM-моделей."""
-
+    # ORM-базовый класс для всех моделей SQLAlchemy. --- IGNORE ---
+    pass
 
 def build_async_database_url(raw_url: str) -> URL:
     value = (raw_url or "").strip().strip('"').strip("'")
@@ -49,6 +48,7 @@ def build_async_database_url(raw_url: str) -> URL:
             "проект автоматически переключит его на postgresql+asyncpg://."
         )
     url = url.set(drivername="postgresql+asyncpg")
+
     query = dict(url.query)
     query.pop("sslmode", None)
     query.pop("ssl", None)
@@ -80,7 +80,6 @@ def get_engine():
     engine_options = {
         "echo": sql_echo,
         "connect_args": {
-            # Настройка asyncpg: отключение кеша prepared statements.
             "statement_cache_size": 0,
             "ssl": ssl_value,
             "command_timeout": 30,
@@ -123,11 +122,10 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    from models import Task  # noqa: F401 — регистрация Task в Base.metadata
+    from models import Task
 
     async with get_engine().begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
-
 
 async def close_db() -> None:
     global _engine, _session_factory

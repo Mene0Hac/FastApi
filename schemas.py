@@ -1,17 +1,18 @@
-from datetime import datetime
-
+from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 
-class TaskBase(BaseModel):
+class TaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(..., min_length=3, max_length=100)
     description: str | None = Field(default="", max_length=500)
     is_important: StrictBool
-    is_urgent: StrictBool
-
-
-class TaskCreate(TaskBase):
-    model_config = ConfigDict(extra="forbid")
+    deadline_at: date | None = Field(
+        default=None,
+        description="Плановая дата выполнения в формате YYYY-MM-DD. Можно не указывать.",
+        examples=["2026-12-10", None],
+    )
 
 
 class TaskUpdate(BaseModel):
@@ -20,7 +21,10 @@ class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=3, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     is_important: StrictBool | None = None
-    is_urgent: StrictBool | None = None
+    deadline_at: date | None = Field(
+        default=None,
+        description="Новая дата YYYY-MM-DD; null удаляет дедлайн.",
+    )
     completed: StrictBool | None = None
 
     @model_validator(mode="after")
@@ -28,16 +32,34 @@ class TaskUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("Необходимо передать хотя бы одно поле для обновления")
         for field_name in self.model_fields_set:
-            if getattr(self, field_name) is None:
+            if field_name != "deadline_at" and getattr(self, field_name) is None:
                 raise ValueError(f"Поле '{field_name}' не может быть null")
         return self
 
 
-class TaskResponse(TaskBase):
+class TaskResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    title: str
+    description: str | None = None
+    is_important: bool
+    is_urgent: bool = Field(description="Срочно, если до дедлайна осталось не более 3 дней")
+    deadline_at: date | None = None
+    days_until_deadline: int | None = Field(
+        default=None, description="Количество календарных дней до дедлайна; отрицательное число - просрочка"
+    )
+    # Сохраняем старое имя поля, чтобы не ломать клиентов предыдущей сборки.
+    days_remaining: int | None = None
+    status_message: str | None = None
     quadrant: str
     completed: bool
     created_at: datetime
     completed_at: datetime | None = None
+
+
+class TimingStatsResponse(BaseModel):
+    completed_on_time: int = Field(description="Количество задач, завершенных в срок")
+    completed_late: int = Field(description="Количество задач, завершенных с нарушением сроков")
+    on_plan_pending: int = Field(description="Количество незавершенных задач, выполняемых по плану")
+    overtime_pending: int = Field(description="Количество просроченных незавершенных задач")

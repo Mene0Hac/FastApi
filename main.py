@@ -10,40 +10,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import close_db, get_db, init_db
 from routers.stats import router as stats_router
 from routers.tasks import router as tasks_router
+from routers.tasks_v2 import router as tasks_v2_router
+from scheduler import start_scheduler
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
-STUDENT_NAME = os.getenv("STUDENT_NAME", "Isaev Leonid")
+STUDENT_NAME = os.getenv("STUDENT_NAME", "Укажите ФИО")
 API_PREFIX = "/api/v1"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Инициализация таблиц и фонового планировщика."""
     auto_create = os.getenv("AUTO_CREATE_TABLES", "true").strip().lower() in {
         "1", "true", "yes", "on"
     }
+    scheduler_enabled = os.getenv("SCHEDULER_ENABLED", "true").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    scheduler = None
     if auto_create:
         await init_db()
+    if scheduler_enabled:
+        scheduler = start_scheduler()
     try:
         yield
     finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
         await close_db()
 
 
 app = FastAPI(
     title="ToDo API — Матрица Эйзенхауэра",
     description=(
-        "REST API для управления задачами по матрице Эйзенхауэра. "
-        "Данные хранятся в PostgreSQL Supabase; доступ выполняется "
-        "асинхронно через SQLAlchemy 2.x и asyncpg."
+        "REST API для управления задачами по матрице Эйзенхауэра с плановыми дедлайнами. "
+        "Срочность и квадрант автоматически рассчитываются по сроку выполнения. "
+        "Данные хранятся в PostgreSQL Supabase; доступ выполняется асинхронно "
+        "через SQLAlchemy 2.x и asyncpg."
     ),
-    version="4.0.0",
+    version="5.1.0",
     contact={"name": STUDENT_NAME},
     lifespan=lifespan,
 )
 
 app.include_router(tasks_router, prefix=API_PREFIX)
 app.include_router(stats_router, prefix=API_PREFIX)
+app.include_router(tasks_v2_router)
 
 
 @app.get("/", tags=["Общая информация"], summary="Информация об API")

@@ -1,5 +1,4 @@
-from datetime import datetime, timezone
-
+from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,20 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import Task
 from schemas import TaskCreate, TaskResponse, TaskUpdate
+from utils import calculate_urgency, determine_quadrant
 
 router = APIRouter(prefix="/tasks", tags=["Задачи"])
 QUADRANTS = ("Q1", "Q2", "Q3", "Q4")
 STATUSES = ("completed", "pending")
 
 
-def calculate_quadrant(is_important: bool, is_urgent: bool) -> str:
-    if is_important and is_urgent:
-        return "Q1"
-    if is_important:
-        return "Q2"
-    if is_urgent:
-        return "Q3"
-    return "Q4"
+def apply_deadline_calculations(task: Task) -> None:
+    task.is_urgent = calculate_urgency(task.deadline_at)
+    task.quadrant = determine_quadrant(task.is_important, task.is_urgent)
 
 
 def serialize_tasks(tasks: list[Task]) -> list[TaskResponse]:
@@ -38,16 +33,18 @@ async def get_all_tasks(db: AsyncSession = Depends(get_db)) -> dict:
     "",
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Создать задачу",
+    summary="Создать задачу с необязательным дедлайном",
 )
 async def create_task(task_data: TaskCreate, db: AsyncSession = Depends(get_db)) -> Task:
     values = task_data.model_dump()
     task = Task(
         **values,
-        quadrant=calculate_quadrant(values["is_important"], values["is_urgent"]),
+        is_urgent=False,
+        quadrant="Q4",
         completed=False,
         completed_at=None,
     )
+    apply_deadline_calculations(task)
     db.add(task)
     await db.commit()
     await db.refresh(task)
@@ -62,9 +59,7 @@ async def get_tasks_by_quadrant(quadrant: str, db: AsyncSession = Depends(get_db
             status_code=400,
             detail="Неверный квадрант. Используйте Q1, Q2, Q3 или Q4",
         )
-    result = await db.execute(
-        select(Task).where(Task.quadrant == quadrant).order_by(Task.id)
-    )
+    result = await db.execute(select(Task).where(Task.quadrant == quadrant).order_by(Task.id))
     tasks = list(result.scalars().all())
     return {"quadrant": quadrant, "count": len(tasks), "tasks": serialize_tasks(tasks)}
 
@@ -128,8 +123,8 @@ async def update_task(
     for field_name, value in changes.items():
         setattr(task, field_name, value)
 
-    if "is_important" in changes or "is_urgent" in changes:
-        task.quadrant = calculate_quadrant(task.is_important, task.is_urgent)
+    if "deadline_at" in changes or "is_important" in changes:
+        apply_deadline_calculations(task)
 
     if "completed" in changes and task.completed != was_completed:
         task.completed_at = datetime.now(timezone.utc) if task.completed else None
