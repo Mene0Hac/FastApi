@@ -8,6 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import close_db, get_db, init_db
+from routers.admin import router as admin_router
+from routers.auth import router as auth_router
 from routers.stats import router as stats_router
 from routers.tasks import router as tasks_router
 from routers.tasks_v2 import router as tasks_v2_router
@@ -16,12 +18,11 @@ from scheduler import start_scheduler
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 STUDENT_NAME = os.getenv("STUDENT_NAME", "Укажите ФИО")
-API_PREFIX = "/api/v1"
+API_PREFIX = "/api/v2"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Инициализация таблиц и фонового планировщика."""
     auto_create = os.getenv("AUTO_CREATE_TABLES", "true").strip().lower() in {
         "1", "true", "yes", "on"
     }
@@ -42,32 +43,36 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="ToDo API — Матрица Эйзенхауэра",
+    title="ToDo API — многопользовательская система",
     description=(
-        "REST API для управления задачами по матрице Эйзенхауэра с плановыми дедлайнами. "
-        "Срочность и квадрант автоматически рассчитываются по сроку выполнения. "
-        "Данные хранятся в PostgreSQL Supabase; доступ выполняется асинхронно "
-        "через SQLAlchemy 2.x и asyncpg."
+        "Многопользовательское REST API для управления задачами по матрице Эйзенхауэра. "
+        "Регистрация и вход используют JWT; обычный пользователь работает только со "
+        "своими задачами, администратор имеет доступ ко всем задачам и списку пользователей. "
+        "Сохранены дедлайны, автоматическая срочность, статистика и московский часовой пояс."
     ),
-    version="5.1.0",
+    version="6.0.0",
     contact={"name": STUDENT_NAME},
     lifespan=lifespan,
 )
 
+app.include_router(auth_router, prefix=API_PREFIX)
+
+app.include_router(tasks_v2_router)
 app.include_router(tasks_router, prefix=API_PREFIX)
 app.include_router(stats_router, prefix=API_PREFIX)
-app.include_router(tasks_v2_router)
+app.include_router(admin_router, prefix=API_PREFIX)
 
 
 @app.get("/", tags=["Общая информация"], summary="Информация об API")
 async def get_api_info() -> dict:
     return {
-        "message": "ToDo API работает",
+        "message": "Многопользовательский ToDo API работает",
         "title": app.title,
         "description": app.description,
         "version": app.version,
         "contact": app.contact,
         "api_prefix": API_PREFIX,
+        "timezone": "Europe/Moscow",
         "docs_url": app.docs_url,
         "redoc_url": app.redoc_url,
         "openapi_url": app.openapi_url,

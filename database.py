@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 import os
+import re
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Optional
@@ -12,10 +14,18 @@ from sqlalchemy.pool import NullPool
 
 load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
+DB_SCHEMA = os.getenv("DB_SCHEMA", "todo_part6").strip()
+if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", DB_SCHEMA):
+    raise RuntimeError(
+        "DB_SCHEMA должен быть корректным именем PostgreSQL-схемы "
+        "(латинские буквы, цифры и подчёркивания)."
+    )
+ORM_SCHEMA = None if DB_SCHEMA == "public" else DB_SCHEMA
+
 
 class Base(DeclarativeBase):
-    # ORM-базовый класс для всех моделей SQLAlchemy. --- IGNORE ---
-    pass
+    """Общая база для ORM-моделей."""
+
 
 def build_async_database_url(raw_url: str) -> URL:
     value = (raw_url or "").strip().strip('"').strip("'")
@@ -47,8 +57,9 @@ def build_async_database_url(raw_url: str) -> URL:
             "Ожидается PostgreSQL URI. Используйте postgresql:// из Supabase Connect; "
             "проект автоматически переключит его на postgresql+asyncpg://."
         )
-    url = url.set(drivername="postgresql+asyncpg")
 
+    url = url.set(drivername="postgresql+asyncpg")
+    
     query = dict(url.query)
     query.pop("sslmode", None)
     query.pop("ssl", None)
@@ -122,10 +133,14 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    from models import Task
+    from sqlalchemy import text
+    from models import Task, User  
 
     async with get_engine().begin() as connection:
+        if DB_SCHEMA != "public":
+            await connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{DB_SCHEMA}"'))
         await connection.run_sync(Base.metadata.create_all)
+
 
 async def close_db() -> None:
     global _engine, _session_factory

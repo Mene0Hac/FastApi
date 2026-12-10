@@ -49,13 +49,14 @@ class TaskResponse(BaseModel):
     days_until_deadline: int | None = Field(
         default=None, description="Количество календарных дней до дедлайна; отрицательное число - просрочка"
     )
-    # Сохраняем старое имя поля, чтобы не ломать клиентов предыдущей сборки.
+    
     days_remaining: int | None = None
     status_message: str | None = None
     quadrant: str
     completed: bool
     created_at: datetime
     completed_at: datetime | None = None
+    user_id: int = Field(description="ID пользователя-владельца задачи")
 
 
 class TimingStatsResponse(BaseModel):

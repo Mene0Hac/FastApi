@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os
 from typing import Any
+
 from sqlalchemy import select
 
 from database import get_session_factory
@@ -51,7 +52,7 @@ def start_scheduler(test_mode: bool | None = None):
             "1", "true", "yes", "on"
         }
 
-    scheduler = AsyncIOScheduler(timezone=BUSINESS_TIMEZONE)
+    scheduler: Any = AsyncIOScheduler(timezone=BUSINESS_TIMEZONE)
     if test_mode:
         scheduler.add_job(
             update_task_urgency,

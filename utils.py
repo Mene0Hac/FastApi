@@ -7,7 +7,10 @@ BUSINESS_TIMEZONE = ZoneInfo("Europe/Moscow")
 def business_today() -> date:
     return datetime.now(BUSINESS_TIMEZONE).date()
 
-def calculate_days_until_deadline(deadline_at: Optional[date], today: Optional[date] = None) -> Optional[int]:
+
+def calculate_days_until_deadline(
+    deadline_at: Optional[date], today: Optional[date] = None
+) -> Optional[int]:
     if deadline_at is None:
         return None
     return (deadline_at - (today or business_today())).days

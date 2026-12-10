@@ -1,16 +1,23 @@
 from datetime import date, datetime
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Integer, String, Text, func, text
-from sqlalchemy.orm import Mapped, mapped_column
 
-from database import Base
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, func, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from database import Base, ORM_SCHEMA
 from utils import calculate_days_until_deadline, calculate_status_message
 
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (
-        CheckConstraint("quadrant IN ('Q1', 'Q2', 'Q3', 'Q4')", name="ck_tasks_quadrant"),
-    )
+    if ORM_SCHEMA is not None:
+        __table_args__ = (
+            CheckConstraint("quadrant IN ('Q1', 'Q2', 'Q3', 'Q4')", name="ck_tasks_quadrant"),
+            {"schema": ORM_SCHEMA},
+        )
+    else:
+        __table_args__ = (
+            CheckConstraint("quadrant IN ('Q1', 'Q2', 'Q3', 'Q4')", name="ck_tasks_quadrant"),
+        )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(256), nullable=False)
@@ -32,6 +39,14 @@ class Task(Base):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(f"{ORM_SCHEMA}.users.id" if ORM_SCHEMA else "users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    owner: Mapped["User"] = relationship("User", back_populates="tasks")
 
     @property
     def days_until_deadline(self) -> int | None:
@@ -39,6 +54,7 @@ class Task(Base):
 
     @property
     def days_remaining(self) -> int | None:
+        """Обратная совместимость с полем предыдущей версии API."""
         return self.days_until_deadline
 
     @property
@@ -48,5 +64,5 @@ class Task(Base):
     def __repr__(self) -> str:
         return (
             f"<Task(id={self.id}, title={self.title!r}, quadrant={self.quadrant!r}, "
-            f"deadline_at={self.deadline_at!r})>"
+            f"user_id={self.user_id}, deadline_at={self.deadline_at!r})>"
         )
